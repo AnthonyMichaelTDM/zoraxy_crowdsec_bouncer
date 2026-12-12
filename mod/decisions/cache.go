@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/crowdsecurity/crowdsec/pkg/models"
 	"github.com/gaissmai/bart"
@@ -32,10 +33,82 @@ type Cache struct {
 	// can be removed from the prefix it was originally indexed under.
 	decisions map[int64]*models.Decision
 	trie      bart.Table[entry]
+	// expires holds the local expiry time of each decision (receive time +
+	// its duration), so decisions that LAPI never reports as deleted are
+	// still dropped eventually.
+	expires   map[int64]time.Time
+	lastPrune time.Time
+	now       func() time.Time
 }
 
+// pruneInterval is how often expired decisions are swept from the cache.
+const pruneInterval = 10 * time.Minute
+
 func NewCache() *Cache {
-	return &Cache{decisions: make(map[int64]*models.Decision)}
+	return &Cache{
+		decisions: make(map[int64]*models.Decision),
+		expires:   make(map[int64]time.Time),
+		now:       time.Now,
+	}
+}
+
+// remove drops a decision (by its stored copy) from the trie and all maps.
+func (c *Cache) remove(d *models.Decision) {
+	c.unindex(d)
+	delete(c.decisions, d.ID)
+	delete(c.expires, d.ID)
+}
+
+// replacesSameValue reports whether LAPI replaces older decisions for the same
+// value when it inserts this one. LAPI does this for community (CAPI) and
+// blocklist (lists) pulls by HARD-deleting the old rows, and the stream never
+// reports hard-deleted decisions as deleted, so the bouncer has to mirror it.
+func replacesSameValue(d *models.Decision) bool {
+	if d.Origin == nil {
+		return false
+	}
+	o := *d.Origin
+	return strings.EqualFold(o, "CAPI") || strings.EqualFold(o, "lists")
+}
+
+// dropSuperseded removes older decisions with the same origin and value as d
+// (see replacesSameValue).
+func (c *Cache) dropSuperseded(d *models.Decision) {
+	if !replacesSameValue(d) || d.Value == nil {
+		return
+	}
+	prefix, ok := prefixFromDecision(d)
+	if !ok {
+		return
+	}
+	e, found := c.trie.Get(prefix)
+	if !found {
+		return
+	}
+	// copy first: remove() edits the entry's slice in place
+	list := append([]*models.Decision{e.best}, e.others...)
+	for _, old := range list {
+		if old == nil || old.ID == d.ID || old.Origin == nil || old.Value == nil {
+			continue
+		}
+		if *old.Origin == *d.Origin && *old.Value == *d.Value {
+			c.remove(old)
+		}
+	}
+}
+
+// pruneExpired removes decisions whose local expiry time has passed.
+func (c *Cache) pruneExpired(now time.Time) {
+	for id, until := range c.expires {
+		if now.After(until) {
+			if d, ok := c.decisions[id]; ok {
+				c.remove(d)
+			} else {
+				delete(c.expires, id)
+			}
+		}
+	}
+	c.lastPrune = now
 }
 
 func prefixFromDecision(decision *models.Decision) (netip.Prefix, bool) {
@@ -141,20 +214,24 @@ func (c *Cache) index(decision *models.Decision) {
 
 // Apply updates the cache with one response from /v1/decisions/stream.
 func (c *Cache) Apply(update *models.DecisionsStreamResponse) {
-	if update == nil || (len(update.New) == 0 && len(update.Deleted) == 0) {
-		return
-	}
+	empty := update == nil || (len(update.New) == 0 && len(update.Deleted) == 0)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	now := c.now()
+	if now.Sub(c.lastPrune) >= pruneInterval {
+		c.pruneExpired(now)
+	}
+	if empty {
+		return
+	}
 
 	for _, decision := range update.Deleted {
 		if decision == nil {
 			continue
 		}
 		if existing, ok := c.decisions[decision.ID]; ok {
-			c.unindex(existing)
-			delete(c.decisions, decision.ID)
+			c.remove(existing)
 		}
 	}
 
@@ -163,9 +240,15 @@ func (c *Cache) Apply(update *models.DecisionsStreamResponse) {
 			continue
 		}
 		if existing, ok := c.decisions[decision.ID]; ok {
-			c.unindex(existing)
+			c.remove(existing)
 		}
+		c.dropSuperseded(decision)
 		c.decisions[decision.ID] = decision
+		if decision.Duration != nil {
+			if d, err := time.ParseDuration(*decision.Duration); err == nil {
+				c.expires[decision.ID] = now.Add(d)
+			}
+		}
 		c.index(decision)
 	}
 }
