@@ -131,7 +131,11 @@ jobs:
         tag_name: ${{ github.ref_name }}
         name: Release ${{ github.ref_name }}
         draft: false
-        prerelease: true
+        # Only tags with a suffix (e.g. v1.3.0-rc1) are pre-releases. Plain vX.Y.Z tags
+        # must become the "latest" release, because .releaseurl (used by the Zoraxy
+        # plugin store) points to releases/latest/download.
+        prerelease: ${{ contains(github.ref_name, '-') }}
+        make_latest: ${{ !contains(github.ref_name, '-') }}
         generate_release_notes: true
         body: ${{ steps.release_body.outputs.BODY }}
         files: ${{ steps.release_files.outputs.files }}
