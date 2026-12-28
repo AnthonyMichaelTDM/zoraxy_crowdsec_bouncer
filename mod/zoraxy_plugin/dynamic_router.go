@@ -116,6 +116,7 @@ type DynamicSniffForwardRequest struct {
 	Proto      string              `json:"proto"`
 	ProtoMajor int                 `json:"proto_major"`
 	ProtoMinor int                 `json:"proto_minor"`
+	ClientIP   string              `json:"client_ip"` //Trusted-proxy resolved client IP; use this instead of the Header or RemoteAddr fields to identify the client
 
 	/* Internal use */
 	rawRequest  *http.Request `json:"-"`

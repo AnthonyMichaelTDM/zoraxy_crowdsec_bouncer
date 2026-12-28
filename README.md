@@ -116,7 +116,7 @@ api_key: YOUR_API_KEY
 agent_url: http://127.0.0.1:8080 # for example
 stream_update_frequency: 10s # How often to retrieve decision deltas from CrowdSec
 log_level: warning # Log level for the bouncer, options: trace, debug, info, warning, error
-is_proxied_behind_cloudflare: true # Set to true if your zoraxy instance is proxied behind Cloudflare
+is_proxied_behind_cloudflare: true # Warn if Zoraxy does not resolve the IP of Cloudflare visitors, see below
 ```
 
 You can get the API key by running the following command:
@@ -124,6 +124,19 @@ You can get the API key by running the following command:
 ```bash
 sudo cscli bouncers add zoraxy-crowdsec-bouncer
 ```
+
+### Client IP and trusted proxies
+
+Requires Zoraxy 3.3.5 or later. The bouncer checks the client IP resolved by Zoraxy (`client_ip`), and never reads headers like `CF-Connecting-IP` or `X-Forwarded-For` itself, since any client can set them.
+
+If some of your hosts are behind Cloudflare or another proxy, **before updating the plugin**:
+
+1. Add the addresses of the proxy to the trusted proxies in Zoraxy.
+2. Enable "Trusted Proxy Gating" (`TrustProxyHeadersOnly`) in the access rule used by those hosts. Use a separate access rule for hosts that are reached directly.
+
+Without this, Zoraxy reports the address of the proxy as the client IP, and banned visitors behind it are **not** blocked. With `is_proxied_behind_cloudflare: true` the plugin logs a warning the first time it sees such a request.
+
+With older versions of Zoraxy the bouncer uses the address of the connection, so it only works for clients that connect directly.
 
 ## Web UI
 
