@@ -24,7 +24,8 @@ agent_url: http://127.0.0.1:8080
 stream_update_frequency: 10s
 # Log level for the bouncer, options: trace, debug, info, warning, error
 log_level: warning
-# Set to true if zoraxy is proxied behind Cloudflare
+# Set to true if zoraxy is proxied behind Cloudflare. This only enables a warning when Zoraxy
+# does not resolve the visitor IP: that is configured in Zoraxy, see the README
 is_proxied_behind_cloudflare: true
 `
 
