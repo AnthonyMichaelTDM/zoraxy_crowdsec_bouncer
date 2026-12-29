@@ -8,12 +8,13 @@ import (
 	"strings"
 
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/info"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 	"github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v2"
 )
 
 const DefaultStreamUpdateFrequency = "10s"
-const DefaultBlockedEventsIPMode = "masked"
+const DefaultBlockedEventsIPMode = metrics.IPModeMasked
 const PlaceholderAPIKey = "<CROWDSEC_BOUNCER_API_KEY>"
 
 var ErrConfigCreated = errors.New("config file created")
@@ -79,7 +80,7 @@ func (p *PluginConfig) PostProcess() error {
 	if p.BlockedEventsIPMode == "" {
 		p.BlockedEventsIPMode = DefaultBlockedEventsIPMode
 	}
-	if p.BlockedEventsIPMode != "masked" && p.BlockedEventsIPMode != "full" {
+	if p.BlockedEventsIPMode != metrics.IPModeMasked && p.BlockedEventsIPMode != metrics.IPModeFull {
 		return fmt.Errorf("invalid blocked_events_ip_mode %q: must be masked or full", p.BlockedEventsIPMode)
 	}
 	return nil

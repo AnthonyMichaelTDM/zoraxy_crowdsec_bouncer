@@ -68,20 +68,16 @@
         function wrapError(message) {
             return `<span class="error">Error: ${escapeHtml(message)}</span>`;
         }
-
-		async function requestJSON(url) {
-			const response = await fetch(url);
-			if (!response.ok) {
-				throw new Error(`${response.status} ${response.statusText}`);
-			}
-			return response.json();
-		}
         
         // API functions
         async function fetchVersion() {
 			const versionInfo = document.getElementById('version-info');
-			try {
-				const data = await requestJSON('./api/version');
+
+			$.ajax({
+				url: './api/version',
+				method: 'GET',
+				dataType: 'json',
+				success: function(data) {
 					let versionText = escapeHtml(data.version);
 
 					if (data.checkError) {
@@ -92,16 +88,21 @@
 						versionText += ` <a href="${escapeHtml(data.updateLink)}">(update available)</a>`;
 					}
 					versionInfo.innerHTML = versionText;
-			} catch (error) {
-				versionInfo.innerHTML = wrapError(`Failed to fetch version: ${error.message}`);
-			}
+				},
+				error: function(xhr, status, error) {
+					versionInfo.innerHTML = wrapError(`Failed to fetch version: ${xhr.status} ${xhr.statusText}`);
+				}
+			});
         }
         
         async function fetchMetrics() {
 			metricsDashboard = document.getElementById('metrics-dashboard');
 
-			try {
-				const data = await requestJSON('./api/metrics');
+			$.ajax({
+				url: './api/metrics',
+				method: 'GET',
+				dataType: 'json',
+				success: function(data) {
 					// If there's an error, show it
 					if (data.error) {
 						metricsDashboard.innerHTML = `
@@ -110,7 +111,7 @@
 								<div class="metric-description error">${wrapError(data.error)}</div>
 							</div>
 						`;
-					return;
+						return;
 					}
 
 					// Build up the HTML for metrics
@@ -169,21 +170,26 @@
 					
 					// Render the metrics dashboard
 					metricsDashboard.innerHTML = html;
-			} catch (error) {
-				metricsDashboard.innerHTML = `
-					<div class="ui message error three columns">
-						<div class="metric-title">Error</div>
-						<div class="metric-description error">${wrapError(`Failed to fetch metrics: ${error.message}`)}</div>
-					</div>
-				`;
-			}
+				},
+				error: function(xhr, status, error) {
+					metricsDashboard.innerHTML = `
+						<div class="ui message error three columns">
+							<div class="metric-title">Error</div>
+							<div class="metric-description error">${wrapError(`Failed to fetch metrics: ${xhr.status} ${xhr.statusText}`)}</div>
+						</div>
+					`;
+				}
+			});
         }
 
 		async function fetchConfigStatus() {
 			const statusContainer = document.getElementById('config-status-container');
 
-			try {
-				const data = await requestJSON('./api/config-status');
+			$.ajax({
+				url: './api/config-status',
+				method: 'GET',
+				dataType: 'json',
+				success: function(data) {
 					if (!data.onboarding) {
 						statusContainer.innerHTML = '';
 						return;
@@ -201,20 +207,25 @@
 							<p>Blocking is currently disabled until configuration is completed and the plugin is restarted.</p>
 						</div>
 					`;
-			} catch (error) {
+				},
+				error: function(xhr) {
 					statusContainer.innerHTML = `
 						<div class="ui message error">
 							<div class="header">Unable to load configuration status</div>
-							<p>${wrapError('Failed to fetch config status: ' + error.message)}</p>						</div>
+ 							<p>${wrapError('Failed to fetch config status: ' + xhr.status + ' ' + xhr.statusText)}</p>						</div>
 					`;
-			}
+				}
+			});
 		}
         
-		async function fetchBlockedEvents() {
+        async function fetchBlockedEvents() {
 			const container = document.getElementById('blocked-events-container');
 
-			try {
-				const data = await requestJSON('./api/blocked-events');
+			$.ajax({
+				url: './api/blocked-events',
+				method: 'GET',
+				dataType: 'json',
+				success: function(data) {
 					if (!Array.isArray(data) || data.length === 0) {
 						container.innerHTML = '<div class="ui message">No blocked connections recorded in this plugin session.</div>';
 						return;
@@ -233,18 +244,20 @@
 						<thead><tr><th>Time</th><th>Hostname</th><th>Client address</th><th>Request</th><th>Action</th><th>Origin</th><th>Scenario</th></tr></thead>
 						<tbody>${rows}</tbody>
 					</table></div>`;
-			} catch (error) {
-				container.innerHTML = `<div class="ui message error">${wrapError(`Failed to fetch blocked connections: ${error.message}`)}</div>`;
-			}
-		}
-        
+				},
+				error: function(xhr) {
+					container.innerHTML = `<div class="ui message error">${wrapError(`Failed to fetch blocked connections: ${xhr.status} ${xhr.statusText}`)}</div>`;
+				}
+			});
+        }
+
         // Refresh functions
         async function refreshMetrics() {
             if (refreshing) return;
             
             refreshing = true;
+			$("#refresh-btn").addClass("loading")
             const button = document.getElementById('refresh-btn');
-			button.classList.add('loading');
             const originalText = button.innerHTML;
 			button.disabled = true;
 
@@ -255,7 +268,7 @@
                 setTimeout(() => {
                     button.disabled = false;
                     refreshing = false;
-					button.classList.remove('loading');
+					$("#refresh-btn").removeClass("loading")
                 }, 1000);
                 
             } catch (error) {
@@ -263,7 +276,7 @@
                 setTimeout(() => {
                     button.disabled = false;
                     refreshing = false;
-					button.classList.remove('loading');
+					$("#refresh-btn").removeClass("loading")
                 }, 2000);
             }
         }
@@ -272,8 +285,8 @@
             await Promise.all([
                 fetchVersion(),
 				fetchConfigStatus(),
-				fetchMetrics(),
-				fetchBlockedEvents()
+                fetchMetrics(),
+                fetchBlockedEvents()
             ]);
         }
         

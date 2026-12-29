@@ -6,37 +6,28 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/events"
-	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/zoraxy_plugin"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 	"github.com/crowdsecurity/crowdsec/pkg/models"
+	"github.com/crowdsecurity/go-cs-lib/ptr"
+	"github.com/sirupsen/logrus"
 )
 
-func webStringPtr(value string) *string { return &value }
-
 func TestAPIBlockedEventsHandlerReturnsSanitizedEvents(t *testing.T) {
-	store := events.NewBlockedEvents(1, events.IPModeMasked)
-	store.Record(&zoraxy_plugin.DynamicSniffForwardRequest{
-		Hostname:   "service.example",
-		Method:     http.MethodPost,
-		RequestURI: "/login?token=secret",
-	}, "198.51.100.24", &models.Decision{
-		Origin:   webStringPtr("crowdsec"),
-		Scenario: webStringPtr("crowdsecurity/http-probing"),
-		Type:     webStringPtr("ban"),
-		Scope:    webStringPtr("ip"),
-	})
-	blockedEventsStore = store
+	mh := metrics.NewMetricsHandler(logrus.New())
+	mh.MarkRequestDropped("service.example", &models.Decision{
+		Origin: ptr.Of("crowdsec"), Scenario: ptr.Of("crowdsecurity/http-probing"), Type: ptr.Of("ban"), Scope: ptr.Of("ip"),
+	}, metrics.BlockedRequestInfo{ClientIP: "198.51.100.24", Method: http.MethodPost, RequestURI: "/login?token=secret"})
+	runtimeMetricsHandler = mh
+	t.Cleanup(func() { runtimeMetricsHandler = nil })
 
 	response := httptest.NewRecorder()
 	apiBlockedEventsHandler(response, httptest.NewRequest(http.MethodGet, "/api/blocked-events", nil))
-
 	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+		t.Fatalf("status = %d", response.Code)
 	}
-
-	var got []events.BlockedEvent
+	var got []metrics.RecentBlock
 	if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
-		t.Fatalf("decode response: %v", err)
+		t.Fatal(err)
 	}
 	if len(got) != 1 || got[0].ClientAddress != "198.51.100.0/24" || got[0].Path != "/login" {
 		t.Fatalf("unexpected events: %#v", got)

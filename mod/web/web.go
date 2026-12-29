@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/events"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/info"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/zoraxy_plugin"
@@ -44,12 +43,12 @@ type ConfigStatusResponse struct {
 	MissingFields   []string `json:"missingFields,omitempty"`
 }
 
+var runtimeMetricsHandler *metrics.MetricsHandler
+
 var runtimeConfigStatus = ConfigStatusResponse{
 	Onboarding:      false,
 	BlockingEnabled: true,
 }
-
-var blockedEventsStore = events.NewBlockedEvents(events.DefaultCapacity, events.IPModeMasked)
 
 // API handlers
 func apiVersionHandler(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +142,12 @@ func apiMetricsHandler(w http.ResponseWriter, r *http.Request) {
 
 func apiBlockedEventsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(blockedEventsStore.Snapshot())
+
+	events := []metrics.RecentBlock{}
+	if runtimeMetricsHandler != nil {
+		events = runtimeMetricsHandler.RecentBlocks()
+	}
+	json.NewEncoder(w).Encode(events)
 }
 
 func apiConfigStatusHandler(w http.ResponseWriter, r *http.Request) {
@@ -243,11 +247,9 @@ func versionCheck() (string, error) {
 // Also sets up a shutdown handler for graceful shutdown.
 //
 // Runs everything on the default serve mux.
-func InitWebServer(logger *logrus.Logger, g *errgroup.Group, ctx context.Context, port int, configStatus ConfigStatusResponse, blockedEvents *events.BlockedEvents) {
+func InitWebServer(logger *logrus.Logger, g *errgroup.Group, ctx context.Context, port int, configStatus ConfigStatusResponse, metricsHandler *metrics.MetricsHandler) {
 	runtimeConfigStatus = configStatus
-	if blockedEvents != nil {
-		blockedEventsStore = blockedEvents
-	}
+	runtimeMetricsHandler = metricsHandler
 
 	mux := http.DefaultServeMux
 

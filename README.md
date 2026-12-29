@@ -58,14 +58,14 @@ Then, copy the link to the latest binary from the [releases page](https://github
 ```bash
 cd /opt/zoraxy/plugins/zoraxycrowdsecbouncer
 # wget <LINK_TO_LATEST_BINARY>
-wget https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/releases/download/v1.2.2/zoraxycrowdsecbouncer
+wget https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/releases/download/v1.2.4/zoraxycrowdsecbouncer_linux_amd64 -O zoraxycrowdsecbouncer
 chmod +x zoraxycrowdsecbouncer
 ```
 
 Do the same for the `config.yaml` file:
 
 ```bash
-wget https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/releases/download/v1.2.2/config.yaml
+wget https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/releases/download/v1.2.4/config.yaml
 ```
 
 ### From Source
@@ -117,8 +117,7 @@ agent_url: http://127.0.0.1:8080 # for example
 stream_update_frequency: 10s # How often to retrieve decision deltas from CrowdSec
 log_level: warning # Log level for the bouncer, options: trace, debug, info, warning, error
 is_proxied_behind_cloudflare: true # Set to true if your zoraxy instance is proxied behind Cloudflare
-# Display client IPs in Recent Blocked Connections: masked (default) or full
-blocked_events_ip_mode: masked
+blocked_events_ip_mode: masked # Client IPs in Recent Blocked Connections: masked (default) or full
 ```
 
 You can get the API key by running the following command:
@@ -135,7 +134,7 @@ In it, you can view some basic information about the bouncer, such as the number
 
 The UI also shows the most recent 200 blocked connections from the current plugin session. It stores the hostname, request method and path (without query string), and CrowdSec decision metadata; it never stores request headers or bodies.
 
-`blocked_events_ip_mode` controls the client address shown in this table. The default, `masked`, stores IPv4 addresses as `/24` and IPv6 addresses as `/64` networks. Set it to `full` only when the Zoraxy administration UI is restricted to trusted users and you need exact IPs for incident correlation.
+`blocked_events_ip_mode` controls the client address shown in this table. The default, `masked`, shows IPv4 addresses as `/24` and IPv6 addresses as `/64` networks. Set it to `full` only when the Zoraxy administration UI is restricted to trusted users and you need exact IPs for incident correlation.
 
 ### Onboarding Mode
 
