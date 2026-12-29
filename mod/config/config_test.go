@@ -18,21 +18,8 @@ func TestPostProcessDefaultsStreamUpdateFrequency(t *testing.T) {
 	if pluginConfig.StreamUpdateFrequency != DefaultStreamUpdateFrequency {
 		t.Fatalf("StreamUpdateFrequency = %q, want %q", pluginConfig.StreamUpdateFrequency, DefaultStreamUpdateFrequency)
 	}
-	if pluginConfig.PrometheusListenAddr != "" {
-		t.Fatalf("PrometheusListenAddr = %q, want empty default", pluginConfig.PrometheusListenAddr)
-	}
-	if pluginConfig.BlockedRequestsAggregationFile != metrics.DefaultBlockedRequestsAggregationFile {
-		t.Fatalf("BlockedRequestsAggregationFile = %q, want %q", pluginConfig.BlockedRequestsAggregationFile, metrics.DefaultBlockedRequestsAggregationFile)
-	}
-}
-
-func TestPostProcessTrimsPrometheusListenAddress(t *testing.T) {
-	pluginConfig := PluginConfig{LogLevelString: "warning", PrometheusListenAddr: " :2112 "}
-	if err := pluginConfig.PostProcess(); err != nil {
-		t.Fatalf("PostProcess() error = %v", err)
-	}
-	if pluginConfig.PrometheusListenAddr != ":2112" {
-		t.Fatalf("PrometheusListenAddr = %q, want :2112", pluginConfig.PrometheusListenAddr)
+	if pluginConfig.MetricsFile != metrics.DefaultMetricsFile {
+		t.Fatalf("MetricsFile = %q, want %q", pluginConfig.MetricsFile, metrics.DefaultMetricsFile)
 	}
 }
 

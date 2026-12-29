@@ -6,6 +6,7 @@ package metrics
 // Both it, and this repo, are licensed under the MIT license, so this is fine.
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -25,7 +26,7 @@ const (
 	DROPPED_REQUESTS_24H metricName = "zoraxy_bouncer_blocked_requests_24h"
 )
 
-const DefaultBlockedRequestsAggregationFile = "blocked-requests-24h.json"
+const DefaultMetricsFile = "metrics.json"
 
 type Metric struct {
 	Name         string
@@ -42,13 +43,33 @@ func (m metricMap) MustRegisterAll() {
 	for _, met := range m {
 		prometheus.MustRegister(met.Counter)
 	}
-	prometheus.MustRegister(blockedRequests24h)
 }
 
-var blockedRequests24h = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-	Name: string(DROPPED_REQUESTS_24H),
-	Help: "Exact rolling 24-hour count of requests blocked by the Zoraxy bouncer",
-}, []string{"origin", "hostname"})
+// blockedRequests24hCollector computes the rolling 24-hour count when
+// Prometheus scrapes, so nothing has to be updated per request.
+type blockedRequests24hCollector struct {
+	mh   *MetricsHandler
+	desc *prometheus.Desc
+}
+
+func (c blockedRequests24hCollector) Describe(ch chan<- *prometheus.Desc) { ch <- c.desc }
+
+func (c blockedRequests24hCollector) Collect(ch chan<- prometheus.Metric) {
+	for key, count := range c.mh.blockedRequestsAggregator.Snapshot(BlockedRequestsMetricWindow) {
+		ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, float64(count), key.Origin, key.Hostname)
+	}
+}
+
+// RegisterAll registers the counters and the rolling 24-hour metric.
+func (mh *MetricsHandler) RegisterAll() {
+	Map.MustRegisterAll()
+	prometheus.MustRegister(blockedRequests24hCollector{
+		mh: mh,
+		desc: prometheus.NewDesc(string(DROPPED_REQUESTS_24H),
+			"Exact rolling 24-hour count of requests blocked by the Zoraxy bouncer",
+			[]string{"origin", "hostname"}, nil),
+	})
+}
 
 var Map = metricMap{
 	DROPPED_REQUESTS: {
@@ -95,19 +116,69 @@ type MetricsHandler struct {
 	blockedRequestsAggregator *BlockedRequestsAggregator
 }
 
-func NewMetricsHandler(logger *logrus.Logger, aggregationPath string) *MetricsHandler {
-	aggregator, err := NewBlockedRequestsAggregator(aggregationPath)
+func NewMetricsHandler(logger *logrus.Logger, metricsFile string) *MetricsHandler {
+	aggregator, err := NewBlockedRequestsAggregator(metricsFile)
 	if err != nil {
-		logger.WithError(err).Warn("Unable to load persisted blocked request aggregation; starting with an empty in-memory aggregation")
+		logger.WithError(err).Warn("Unable to load saved metrics; starting from zero")
 	}
 	mh := &MetricsHandler{
 		logger:                    logger,
 		Lock:                      sync.RWMutex{},
 		blockedRequestsAggregator: aggregator,
 	}
-	mh.refreshBlockedRequests24hMetric(aggregator.Snapshot(BlockedRequestsMetricWindow))
+	mh.restoreCounters()
 
 	return mh
+}
+
+// restoreCounters sets the Prometheus counters to the saved totals.
+//
+// The restored values are also stored as the "last reported" values. The next
+// report to CrowdSec then only contains requests handled after this start; the
+// restored totals are not reported a second time.
+func (mh *MetricsHandler) restoreCounters() {
+	blocked, processed := mh.blockedRequestsAggregator.Totals()
+
+	dropped := Map[DROPPED_REQUESTS]
+	for key, count := range blocked {
+		dropped.Counter.With(prometheus.Labels{"origin": key.Origin, "hostname": key.Hostname}).Add(float64(count))
+		dropped.LastValueMap[key.Origin+key.Hostname] = float64(count)
+	}
+	proc := Map[PROCESSED_REQUESTS]
+	for hostname, count := range processed {
+		proc.Counter.With(prometheus.Labels{"hostname": hostname}).Add(float64(count))
+		proc.LastValueMap[hostname] = float64(count)
+	}
+}
+
+// Since returns when the counters started counting (first start or last reset).
+func (mh *MetricsHandler) Since() time.Time {
+	return mh.blockedRequestsAggregator.Since()
+}
+
+// Reset sets all counters back to zero and saves the empty state.
+//
+// The "last reported" values are cleared as well. Otherwise the next report to
+// CrowdSec would see a drop in the counter and treat it as an external reset.
+func (mh *MetricsHandler) Reset() error {
+	mh.Lock.Lock()
+	for _, met := range Map {
+		met.Counter.Reset()
+		if met.LastValueMap != nil {
+			clear(met.LastValueMap)
+		}
+	}
+	mh.blockedRequestsAggregator.Reset()
+	mh.Lock.Unlock()
+
+	return mh.blockedRequestsAggregator.Flush()
+}
+
+// RunPersistence saves the counters every interval and when ctx is cancelled.
+func (mh *MetricsHandler) RunPersistence(ctx context.Context, interval time.Duration) {
+	mh.blockedRequestsAggregator.Run(ctx, interval, func(err error) {
+		mh.logger.WithError(err).Warn("Unable to save metrics")
+	})
 }
 
 func (mh *MetricsHandler) MarkRequestDropped(hostname string, decision *models.Decision) {
@@ -122,18 +193,7 @@ func (mh *MetricsHandler) MarkRequestDropped(hostname string, decision *models.D
 	}
 	Map[DROPPED_REQUESTS].Counter.With(prometheus.Labels{"origin": origin, "hostname": hostname}).Inc()
 
-	snapshot, err := mh.blockedRequestsAggregator.Record(hostname, origin)
-	if err != nil {
-		mh.logger.WithError(err).Warn("Unable to persist blocked request aggregation")
-	}
-	mh.refreshBlockedRequests24hMetric(snapshot)
-}
-
-func (mh *MetricsHandler) refreshBlockedRequests24hMetric(snapshot map[BlockedRequestKey]uint64) {
-	blockedRequests24h.Reset()
-	for key, count := range snapshot {
-		blockedRequests24h.With(prometheus.Labels{"origin": key.Origin, "hostname": key.Hostname}).Set(float64(count))
-	}
+	mh.blockedRequestsAggregator.Record(hostname, origin)
 }
 
 func (mh *MetricsHandler) MarkRequestProcessed(hostname string) {
@@ -143,6 +203,7 @@ func (mh *MetricsHandler) MarkRequestProcessed(hostname string) {
 	// Increment the processed requests metric
 	// This is a simple counter, so we just increment the value
 	Map[PROCESSED_REQUESTS].Counter.With(prometheus.Labels{"hostname": hostname}).Inc()
+	mh.blockedRequestsAggregator.RecordProcessed(hostname)
 }
 
 // MetricsUpdater receives a metrics struct with basic data and populates it with the current metrics.
@@ -152,7 +213,6 @@ func (mh *MetricsHandler) MetricsUpdater(met *models.RemediationComponentsMetric
 
 	mh.Lock.RLock()
 	defer mh.Lock.RUnlock()
-	mh.refreshBlockedRequests24hMetric(mh.blockedRequestsAggregator.Snapshot(BlockedRequestsMetricWindow))
 
 	// Most of the common fields are set automatically by the metrics provider
 	// We only need to care about the metrics themselves
