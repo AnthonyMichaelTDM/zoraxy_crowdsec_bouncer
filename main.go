@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/decisions"
@@ -21,6 +22,9 @@ import (
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
 )
+
+// how often changed counters are written to disk
+const metricsSaveInterval = 30 * time.Second
 
 func startBouncer(g *errgroup.Group, ctx context.Context, pluginConfig *config.PluginConfig, logger *logrus.Logger, decisionCache *decisions.Cache, metricsHandler *metrics.MetricsHandler) {
 
@@ -142,8 +146,8 @@ func main() {
 	decisionCache := decisions.NewCache()
 
 	// initialize metrics and register custom and CrowdSec metrics
-	metricsHandler := metrics.NewMetricsHandler(logger)
-	metrics.Map.MustRegisterAll()
+	metricsHandler := metrics.NewMetricsHandler(logger, pluginConfig.MetricsFile)
+	metricsHandler.RegisterAll()
 	prometheus.MustRegister(csbouncer.TotalLAPICalls, csbouncer.TotalLAPIError)
 
 	if !onboardingMode {
@@ -165,7 +169,13 @@ func main() {
 		dynamiccapture.CaptureHandler(logger, w, r)
 	})
 
-	web.InitWebServer(logger, g, ctx, runtimeCfg.Port, configStatus)
+	// save the counters regularly, and once more on shutdown
+	g.Go(func() error {
+		metricsHandler.RunPersistence(ctx, metricsSaveInterval)
+		return nil
+	})
+
+	web.InitWebServer(logger, g, ctx, runtimeCfg.Port, configStatus, metricsHandler)
 
 	// Handle signals
 	utils.StartSignalHandler(logger, g, ctx)

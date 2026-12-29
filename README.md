@@ -117,6 +117,7 @@ agent_url: http://127.0.0.1:8080 # for example
 stream_update_frequency: 10s # How often to retrieve decision deltas from CrowdSec
 log_level: warning # Log level for the bouncer, options: trace, debug, info, warning, error
 is_proxied_behind_cloudflare: true # Set to true if your zoraxy instance is proxied behind Cloudflare
+metrics_file: metrics.json # File where request counters are saved so they survive restarts
 ```
 
 You can get the API key by running the following command:
@@ -130,6 +131,22 @@ sudo cscli bouncers add zoraxy-crowdsec-bouncer
 The web UI is available from the Zoraxy web interface in the "Plugins" section.
 
 In it, you can view some basic information about the bouncer, such as the number of requests processed and dropped by the bouncer for each hostname.
+
+## Prometheus
+
+The plugin exposes its Prometheus metrics at `/metrics` in the standard Prometheus text format. This includes `zoraxy_bouncer_blocked_requests` and `zoraxy_bouncer_processed_requests`, labelled by hostname (and decision origin for blocked requests).
+
+`zoraxy_bouncer_blocked_requests_24h` is a rolling 24-hour count of blocked requests, calculated from per-minute buckets retained for 72 hours, with a maximum one-minute boundary variance.
+
+The `/metrics` path is served by the plugin UI, so it is only reachable through Zoraxy and its login. Metrics may reveal service names and traffic volumes.
+
+### Counters survive restarts
+
+The plugin saves its counters to `metrics_file` (default `metrics.json`, next to `config.yaml`) every 30 seconds and when it shuts down. After a restart the totals on the web UI and the Prometheus counters continue from the saved values; a crash loses at most the last 30 seconds. The UI shows since when the counters are counting. Use **Reset counters** in the web UI (click twice) to start again from zero; the saved file is reset too.
+
+The file contains only counts per hostname and decision origin and per-minute bucket timestamps. It deliberately contains no client IP address, request path, headers, or body.
+
+The numbers reported to CrowdSec are not affected: a restart or a reset does not send the saved totals a second time.
 
 ### Onboarding Mode
 

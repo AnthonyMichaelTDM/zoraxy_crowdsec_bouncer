@@ -35,6 +35,11 @@
 			<i class="refresh icon"></i>
 			Refresh
 		</button>
+		<button id="reset-btn" class="ui basic small button" onclick="resetMetrics()">
+			<i class="undo icon"></i>
+			<span id="reset-btn-label">Reset counters</span>
+		</button>
+		<span id="metrics-since" class="metrics-since"></span>
 
 		<div class="metrics-dashboard" id="metrics-dashboard">
 			<div class="metric-card">
@@ -169,6 +174,10 @@
 					
 					// Render the metrics dashboard
 					metricsDashboard.innerHTML = html;
+
+					const since = data.since ? new Date(data.since) : null;
+					document.getElementById('metrics-since').textContent =
+						since && !isNaN(since) ? `Counting since ${since.toLocaleString()}` : '';
 				},
 				error: function(xhr, status, error) {
 					metricsDashboard.innerHTML = `
@@ -246,6 +255,33 @@
 			});
         }
         
+        // Reset needs a second click within 5 seconds, so it cannot happen by accident
+        let resetArmedTimer = null;
+        function disarmReset() {
+            clearTimeout(resetArmedTimer);
+            resetArmedTimer = null;
+            $('#reset-btn').removeClass('red');
+            $('#reset-btn-label').text('Reset counters');
+        }
+        function resetMetrics() {
+            if (resetArmedTimer === null) {
+                $('#reset-btn').addClass('red');
+                $('#reset-btn-label').text('Click again to reset');
+                resetArmedTimer = setTimeout(disarmReset, 5000);
+                return;
+            }
+            disarmReset();
+            $.ajax({
+                url: './api/metrics/reset',
+                method: 'POST',
+                headers: { 'X-Zoraxy-Csrf': $('meta[name="zoraxy.csrf.Token"]').attr('content') },
+                success: fetchMetrics,
+                error: function(xhr) {
+                    $('#metrics-dashboard').prepend(`<div class="ui message error">${wrapError(`Failed to reset counters: ${xhr.status} ${xhr.statusText}`)}</div>`);
+                }
+            });
+        }
+
         // Refresh functions
         async function refreshMetrics() {
             if (refreshing) return;

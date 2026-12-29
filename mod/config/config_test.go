@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 )
 
 func TestPostProcessDefaultsStreamUpdateFrequency(t *testing.T) {
@@ -15,6 +17,9 @@ func TestPostProcessDefaultsStreamUpdateFrequency(t *testing.T) {
 	}
 	if pluginConfig.StreamUpdateFrequency != DefaultStreamUpdateFrequency {
 		t.Fatalf("StreamUpdateFrequency = %q, want %q", pluginConfig.StreamUpdateFrequency, DefaultStreamUpdateFrequency)
+	}
+	if pluginConfig.MetricsFile != metrics.DefaultMetricsFile {
+		t.Fatalf("MetricsFile = %q, want %q", pluginConfig.MetricsFile, metrics.DefaultMetricsFile)
 	}
 }
 

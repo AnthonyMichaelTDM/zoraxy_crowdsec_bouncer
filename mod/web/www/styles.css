@@ -135,3 +135,7 @@ pre {
 @keyframes spin {
     to { transform: rotate(360deg); }
 }
+.metrics-since {
+    margin-left: 1em;
+    opacity: 0.7;
+}

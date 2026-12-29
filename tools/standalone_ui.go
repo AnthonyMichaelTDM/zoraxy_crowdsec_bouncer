@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/utils"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/web"
 	"github.com/sirupsen/logrus"
@@ -34,12 +36,18 @@ func main() {
 	logger.Level = config.LogLevel
 
 	g, ctx := errgroup.WithContext(context.Background())
+	metricsHandler := metrics.NewMetricsHandler(logger, metrics.DefaultMetricsFile)
+	metricsHandler.RegisterAll()
+	g.Go(func() error {
+		metricsHandler.RunPersistence(ctx, 30*time.Second)
+		return nil
+	})
 
 	// Initialize the web UI
 	web.InitWebServer(logger, g, ctx, PORT, web.ConfigStatusResponse{
 		Onboarding:      false,
 		BlockingEnabled: true,
-	})
+	}, metricsHandler)
 
 	// Handle signals
 	utils.StartSignalHandler(logrus.StandardLogger(), g, ctx)

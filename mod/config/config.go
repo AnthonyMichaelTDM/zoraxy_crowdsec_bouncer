@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/info"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 	"github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v2"
 )
@@ -26,6 +27,8 @@ stream_update_frequency: 10s
 log_level: warning
 # Set to true if zoraxy is proxied behind Cloudflare
 is_proxied_behind_cloudflare: true
+# File where request counters are saved so they survive restarts
+metrics_file: metrics.json
 `
 
 type PluginConfig struct {
@@ -34,6 +37,7 @@ type PluginConfig struct {
 	StreamUpdateFrequency     string `yaml:"stream_update_frequency"`
 	LogLevelString            string `yaml:"log_level"`
 	IsProxiedBehindCloudflare bool   `yaml:"is_proxied_behind_cloudflare"`
+	MetricsFile               string `yaml:"metrics_file"`
 
 	LogLevel logrus.Level `yaml:"-"`
 }
@@ -69,6 +73,10 @@ func (p *PluginConfig) PostProcess() error {
 
 	if p.StreamUpdateFrequency == "" {
 		p.StreamUpdateFrequency = DefaultStreamUpdateFrequency
+	}
+	p.MetricsFile = strings.TrimSpace(p.MetricsFile)
+	if p.MetricsFile == "" {
+		p.MetricsFile = metrics.DefaultMetricsFile
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/zoraxy_plugin"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
 )
@@ -33,6 +34,7 @@ type MetricsResponse struct {
 	BlockedRequests   map[string]float64 `json:"blockedRequests"`
 	ProcessedRequests map[string]float64 `json:"processedRequests"`
 	BlockRate         float64            `json:"blockRate"`
+	Since             string             `json:"since,omitempty"` // RFC 3339, when counting started (first start or last reset)
 	Error             string             `json:"error,omitempty"`
 }
 
@@ -46,6 +48,8 @@ type ConfigStatusResponse struct {
 	Message         string   `json:"message,omitempty"`
 	MissingFields   []string `json:"missingFields,omitempty"`
 }
+
+var runtimeMetricsHandler *metrics.MetricsHandler
 
 var runtimeConfigStatus = ConfigStatusResponse{
 	Onboarding:      false,
@@ -112,14 +116,14 @@ func apiMetricsHandler(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 
-			value := metric.GetGauge().GetValue()
+			value := metric.GetCounter().GetValue()
 
-			if metricName == string(metrics.DROPPED_REQUESTS) {
-				response.BlockedRequests[hostname] = value
-			} else if metricName == string(metrics.PROCESSED_REQUESTS) {
-				response.ProcessedRequests[hostname] = value
-			}
+			addMetricValue(&response, metricName, hostname, value)
 		}
+	}
+
+	if runtimeMetricsHandler != nil {
+		response.Since = runtimeMetricsHandler.Since().Format(time.RFC3339)
 	}
 
 	// Calculate block rate
@@ -140,6 +144,44 @@ func apiMetricsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	json.NewEncoder(w).Encode(response)
+}
+
+// addMetricValue aggregates the same hostname across all labels. Blocked
+// request counters also carry an origin label, so assigning instead of adding
+// would silently discard one of the origins.
+func addMetricValue(response *MetricsResponse, metricName, hostname string, value float64) {
+	if metricName == string(metrics.DROPPED_REQUESTS) {
+		response.BlockedRequests[hostname] += value
+	} else if metricName == string(metrics.PROCESSED_REQUESTS) {
+		response.ProcessedRequests[hostname] += value
+	}
+}
+
+// prometheusMetricsHandler exposes the registered bouncer metrics in the
+// Prometheus text exposition format.
+func prometheusMetricsHandler() http.Handler {
+	return prometheusMetricsHandlerFor(prometheus.DefaultGatherer)
+}
+
+func prometheusMetricsHandlerFor(gatherer prometheus.Gatherer) http.Handler {
+	return promhttp.HandlerFor(gatherer, promhttp.HandlerOpts{})
+}
+
+// apiMetricsResetHandler sets all counters back to zero.
+func apiMetricsResetHandler(logger *logrus.Logger, metricsHandler *metrics.MetricsHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if err := metricsHandler.Reset(); err != nil {
+			// the counters are reset in memory; only saving failed
+			logger.WithError(err).Warn("Unable to save metrics after reset")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	}
 }
 
 func apiHeadersHandler(w http.ResponseWriter, r *http.Request) {
@@ -254,8 +296,9 @@ func versionCheck() (string, error) {
 // Also sets up a shutdown handler for graceful shutdown.
 //
 // Runs everything on the default serve mux.
-func InitWebServer(logger *logrus.Logger, g *errgroup.Group, ctx context.Context, port int, configStatus ConfigStatusResponse) {
+func InitWebServer(logger *logrus.Logger, g *errgroup.Group, ctx context.Context, port int, configStatus ConfigStatusResponse, metricsHandler *metrics.MetricsHandler) {
 	runtimeConfigStatus = configStatus
+	runtimeMetricsHandler = metricsHandler
 
 	mux := http.DefaultServeMux
 
@@ -266,6 +309,8 @@ func InitWebServer(logger *logrus.Logger, g *errgroup.Group, ctx context.Context
 	// Add API endpoints
 	mux.HandleFunc(info.UI_PATH+"api/version", apiVersionHandler)
 	mux.HandleFunc(info.UI_PATH+"api/metrics", apiMetricsHandler)
+	mux.Handle(info.UI_PATH+"metrics", prometheusMetricsHandler())
+	mux.HandleFunc(info.UI_PATH+"api/metrics/reset", apiMetricsResetHandler(logger, metricsHandler))
 	mux.HandleFunc(info.UI_PATH+"api/headers", apiHeadersHandler)
 	mux.HandleFunc(info.UI_PATH+"api/config-status", apiConfigStatusHandler)
 
