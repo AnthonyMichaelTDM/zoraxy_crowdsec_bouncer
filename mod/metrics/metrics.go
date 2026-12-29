@@ -6,6 +6,8 @@ package metrics
 // Both it, and this repo, are licensed under the MIT license, so this is fine.
 
 import (
+	"net/netip"
+	"net/url"
 	"sync"
 	"time"
 
@@ -81,28 +83,143 @@ func getLabelValue(labels []*io_prometheus_client.LabelPair, key string) string 
 	return ""
 }
 
+const (
+	// RecentBlockedCapacity is how many recent blocked requests are kept in memory.
+	RecentBlockedCapacity = 200
+
+	IPModeMasked = "masked"
+	IPModeFull   = "full"
+)
+
+// BlockedRequestInfo describes the blocked request. Only the parts that are
+// safe to show are kept: headers, query strings and bodies can contain
+// credentials and are never stored.
+type BlockedRequestInfo struct {
+	ClientIP   string
+	Method     string
+	RequestURI string
+}
+
+// RecentBlock is one entry of the "Recent Blocked Connections" list in the UI.
+type RecentBlock struct {
+	Timestamp     time.Time `json:"timestamp"`
+	Hostname      string    `json:"hostname"`
+	ClientAddress string    `json:"clientAddress"`
+	Method        string    `json:"method"`
+	Path          string    `json:"path"`
+	Origin        string    `json:"origin"`
+	Scenario      string    `json:"scenario"`
+	DecisionType  string    `json:"decisionType"`
+	Scope         string    `json:"scope"`
+	Until         string    `json:"until,omitempty"`
+}
+
 type MetricsHandler struct {
 	Lock   sync.RWMutex
 	logger *logrus.Logger
+
+	recentLock   sync.RWMutex
+	recent       []RecentBlock // newest first, at most RecentBlockedCapacity
+	recentIPMode string
 }
 
 func NewMetricsHandler(logger *logrus.Logger) *MetricsHandler {
 	// Initialization logic for MetricsHandler if needed
 	mh := &MetricsHandler{
-		logger: logger,
-		Lock:   sync.RWMutex{},
+		logger:       logger,
+		Lock:         sync.RWMutex{},
+		recentIPMode: IPModeMasked,
 	}
 
 	return mh
 }
 
-func (mh *MetricsHandler) MarkRequestDropped(hostname string, decision *models.Decision) {
+func (mh *MetricsHandler) MarkRequestDropped(hostname string, decision *models.Decision, request BlockedRequestInfo) {
 	mh.Lock.Lock()
 	defer mh.Lock.Unlock()
 
 	// Increment the dropped requests metric
 	// This is a simple counter, so we just increment the value
 	Map[DROPPED_REQUESTS].Gauge.With(prometheus.Labels{"origin": *decision.Origin, "hostname": hostname}).Inc()
+
+	mh.recordRecentBlock(hostname, decision, request)
+}
+
+// SetRecentIPMode sets how client addresses are shown in the recent blocked
+// requests: IPModeMasked (default) or IPModeFull.
+func (mh *MetricsHandler) SetRecentIPMode(mode string) {
+	mh.recentLock.Lock()
+	defer mh.recentLock.Unlock()
+	if mode != IPModeFull {
+		mode = IPModeMasked
+	}
+	mh.recentIPMode = mode
+}
+
+func (mh *MetricsHandler) recordRecentBlock(hostname string, decision *models.Decision, request BlockedRequestInfo) {
+	mh.recentLock.Lock()
+	defer mh.recentLock.Unlock()
+
+	entry := RecentBlock{
+		Timestamp:     time.Now().UTC(),
+		Hostname:      hostname,
+		ClientAddress: formatClientIP(request.ClientIP, mh.recentIPMode),
+		Method:        request.Method,
+		Path:          safePath(request.RequestURI),
+		Origin:        valueOrUnknown(decision.Origin),
+		Scenario:      valueOrUnknown(decision.Scenario),
+		DecisionType:  valueOrUnknown(decision.Type),
+		Scope:         valueOrUnknown(decision.Scope),
+		Until:         decision.Until,
+	}
+
+	if len(mh.recent) < RecentBlockedCapacity {
+		mh.recent = append(mh.recent, RecentBlock{})
+	}
+	copy(mh.recent[1:], mh.recent[:len(mh.recent)-1])
+	mh.recent[0] = entry
+}
+
+// RecentBlocks returns the most recent blocked requests, newest first.
+func (mh *MetricsHandler) RecentBlocks() []RecentBlock {
+	mh.recentLock.RLock()
+	defer mh.recentLock.RUnlock()
+
+	result := make([]RecentBlock, len(mh.recent))
+	copy(result, mh.recent)
+	return result
+}
+
+func valueOrUnknown(value *string) string {
+	if value == nil {
+		return "unknown"
+	}
+	return *value
+}
+
+// formatClientIP masks IPv4 addresses to /24 and IPv6 addresses to /64 unless
+// mode is IPModeFull.
+func formatClientIP(value, mode string) string {
+	address, err := netip.ParseAddr(value)
+	if err != nil {
+		return "unknown"
+	}
+	if mode == IPModeFull {
+		return address.String()
+	}
+	if address.Is4() {
+		return netip.PrefixFrom(address, 24).Masked().String()
+	}
+	return netip.PrefixFrom(address, 64).Masked().String()
+}
+
+// safePath returns the request path without the query string.
+func safePath(requestURI string) string {
+	parsed, err := url.ParseRequestURI(requestURI)
+	if err != nil || parsed.EscapedPath() == "" {
+		return "/"
+	}
+	return parsed.EscapedPath()
 }
 
 func (mh *MetricsHandler) MarkRequestProcessed(hostname string) {

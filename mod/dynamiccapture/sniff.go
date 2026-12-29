@@ -32,6 +32,10 @@ func SniffHandler(logger *logrus.Logger, metricsHandler *metrics.MetricsHandler,
 	// This bouncer currently remediates ban decisions by handing the request
 	// to the capture handler, which returns a forbidden response.
 	logger.Debugf("Decision found for IP: %s", ip)
-	metricsHandler.MarkRequestDropped(dsfr.Hostname, decision)
+	metricsHandler.MarkRequestDropped(dsfr.Hostname, decision, metrics.BlockedRequestInfo{
+		ClientIP:   ip,
+		Method:     dsfr.Method,
+		RequestURI: dsfr.RequestURI,
+	})
 	return plugin.SniffResultAccept // Accept the request to be handled by the Capture handler
 }

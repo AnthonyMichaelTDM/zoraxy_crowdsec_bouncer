@@ -36,16 +36,14 @@ type MetricsResponse struct {
 	Error             string             `json:"error,omitempty"`
 }
 
-type HeadersResponse struct {
-	Headers map[string][]string `json:"headers"`
-}
-
 type ConfigStatusResponse struct {
 	Onboarding      bool     `json:"onboarding"`
 	BlockingEnabled bool     `json:"blockingEnabled"`
 	Message         string   `json:"message,omitempty"`
 	MissingFields   []string `json:"missingFields,omitempty"`
 }
+
+var runtimeMetricsHandler *metrics.MetricsHandler
 
 var runtimeConfigStatus = ConfigStatusResponse{
 	Onboarding:      false,
@@ -142,19 +140,14 @@ func apiMetricsHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
-func apiHeadersHandler(w http.ResponseWriter, r *http.Request) {
+func apiBlockedEventsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	response := HeadersResponse{
-		Headers: make(map[string][]string),
+	events := []metrics.RecentBlock{}
+	if runtimeMetricsHandler != nil {
+		events = runtimeMetricsHandler.RecentBlocks()
 	}
-
-	// Copy all headers
-	for name, values := range r.Header {
-		response.Headers[name] = values
-	}
-
-	json.NewEncoder(w).Encode(response)
+	json.NewEncoder(w).Encode(events)
 }
 
 func apiConfigStatusHandler(w http.ResponseWriter, r *http.Request) {
@@ -254,8 +247,9 @@ func versionCheck() (string, error) {
 // Also sets up a shutdown handler for graceful shutdown.
 //
 // Runs everything on the default serve mux.
-func InitWebServer(logger *logrus.Logger, g *errgroup.Group, ctx context.Context, port int, configStatus ConfigStatusResponse) {
+func InitWebServer(logger *logrus.Logger, g *errgroup.Group, ctx context.Context, port int, configStatus ConfigStatusResponse, metricsHandler *metrics.MetricsHandler) {
 	runtimeConfigStatus = configStatus
+	runtimeMetricsHandler = metricsHandler
 
 	mux := http.DefaultServeMux
 
@@ -266,7 +260,7 @@ func InitWebServer(logger *logrus.Logger, g *errgroup.Group, ctx context.Context
 	// Add API endpoints
 	mux.HandleFunc(info.UI_PATH+"api/version", apiVersionHandler)
 	mux.HandleFunc(info.UI_PATH+"api/metrics", apiMetricsHandler)
-	mux.HandleFunc(info.UI_PATH+"api/headers", apiHeadersHandler)
+	mux.HandleFunc(info.UI_PATH+"api/blocked-events", apiBlockedEventsHandler)
 	mux.HandleFunc(info.UI_PATH+"api/config-status", apiConfigStatusHandler)
 
 	serverAddr := fmt.Sprintf("127.0.0.1:%d", port)

@@ -143,6 +143,7 @@ func main() {
 
 	// initialize metrics and register custom and CrowdSec metrics
 	metricsHandler := metrics.NewMetricsHandler(logger)
+	metricsHandler.SetRecentIPMode(pluginConfig.BlockedEventsIPMode)
 	metrics.Map.MustRegisterAll()
 	prometheus.MustRegister(csbouncer.TotalLAPICalls, csbouncer.TotalLAPIError)
 
@@ -165,7 +166,7 @@ func main() {
 		dynamiccapture.CaptureHandler(logger, w, r)
 	})
 
-	web.InitWebServer(logger, g, ctx, runtimeCfg.Port, configStatus)
+	web.InitWebServer(logger, g, ctx, runtimeCfg.Port, configStatus, metricsHandler)
 
 	// Handle signals
 	utils.StartSignalHandler(logger, g, ctx)
