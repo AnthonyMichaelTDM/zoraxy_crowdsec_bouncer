@@ -133,6 +133,10 @@ func main() {
 		logger.Warn(configStatus.Message)
 	}
 
+	if !utils.CheckZoraxyVersion(runtimeCfg.RuntimeConst.ZoraxyVersion) {
+		logger.Errorf("Zoraxy version is not compatible, requires 3.3.5 or higher. Until then, all incoming requests will be blocked as a precaution against GHSA-qqvm-p53g-mgxx")
+	}
+
 	// initialize the path router
 	pathRouter := plugin.NewPathRouter()
 	pathRouter.SetDebugPrintMode(pluginConfig.LogLevel >= logrus.DebugLevel)
@@ -159,7 +163,7 @@ func main() {
 		We will also print the request information to the console for debugging purposes.
 	*/
 	pathRouter.RegisterDynamicSniffHandler("/d_sniff", http.DefaultServeMux, func(dsfr *plugin.DynamicSniffForwardRequest) plugin.SniffResult {
-		return dynamiccapture.SniffHandler(logger, metricsHandler, pluginConfig, dsfr, decisionCache)
+		return dynamiccapture.SniffHandler(logger, metricsHandler, pluginConfig, runtimeCfg, dsfr, decisionCache)
 	})
 	pathRouter.RegisterDynamicCaptureHandle(info.DYNAMIC_CAPTURE_INGRESS, http.DefaultServeMux, func(w http.ResponseWriter, r *http.Request) {
 		dynamiccapture.CaptureHandler(logger, w, r)
