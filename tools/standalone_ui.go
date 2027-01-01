@@ -36,8 +36,10 @@ func main() {
 
 	// Initialize the web UI
 	web.InitWebServer(logger, g, ctx, PORT, web.ConfigStatusResponse{
-		Onboarding:      false,
-		BlockingEnabled: true,
+		Onboarding:              false,
+		BlockingEnabled:         true,
+		ZoraxyVersion:           "3.3.5",
+		ZoraxyVersionCompatible: true,
 	})
 
 	// Handle signals

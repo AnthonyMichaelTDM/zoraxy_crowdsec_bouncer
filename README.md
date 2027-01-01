@@ -37,7 +37,7 @@ The bouncer uses CrowdSec's decision stream mode. It keeps active IP and CIDR ba
 
 Install the plugin from the Zoraxy plugin store, then open it from the Plugins section in the Zoraxy UI.
 
-On first start, the plugin creates a `config.yaml` file if one does not already exist. If `api_key` is still unset, the plugin starts in onboarding mode so the UI remains available while blocking stays disabled.
+On first start, the plugin creates a `config.yaml` file if one does not already exist. If `api_key` is still unset, the plugin starts in onboarding mode so the UI remains available while CrowdSec decisions are not loaded. Requests without a valid client IP are still blocked.
 
 ![Onboarding state in the Zoraxy Crowdsec Bouncer plugin UI](assets/WebUI-Onboarding.png)
 
@@ -135,18 +135,19 @@ The bouncer checks the client IP resolved by Zoraxy (`client_ip`), so if some of
 2. Enable "Trusted Proxy Gating" (`TrustProxyHeadersOnly`) in the access rule used by those hosts. Use a separate access rule for hosts that are reached directly.
 
 Without this, Zoraxy reports the address of the proxy as the client IP, and banned visitors behind it are **not** blocked.
+Verify that a ban blocks a test client connecting through the proxy.
 
 ## Web UI
 
 The web UI is available from the Zoraxy web interface in the "Plugins" section.
 
-In it, you can view some basic information about the bouncer, such as the number of requests processed and dropped by the bouncer for each hostname.
+In it, you can view some basic information about the bouncer, such as the number of requests processed and dropped by the bouncer for each hostname. The UI also warns if the reported Zoraxy version is unsupported or unrecognized and includes a reminder about trusted proxy configuration.
 
 ### Onboarding Mode
 
 If `api_key` is not set yet, the plugin starts in onboarding mode. In this state,
-the UI remains available, but blocking stays disabled until the configuration is
-completed and the plugin is restarted.
+the UI remains available, but CrowdSec decisions are not loaded until the configuration is
+completed and the plugin is restarted. Requests without a valid client IP are still blocked regardless of onboarding mode.
 
 ![Onboarding warning shown in the Crowdsec Bouncer plugin UI](assets/WebUI-Onboarding.png)
 

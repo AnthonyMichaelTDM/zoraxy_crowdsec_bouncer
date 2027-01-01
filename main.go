@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/decisions"
@@ -117,25 +116,13 @@ func main() {
 	logger := logrus.StandardLogger()
 	logger.Level = pluginConfig.LogLevel
 
-	missingFields := pluginConfig.MissingRequiredFields()
-	onboardingMode := len(missingFields) > 0
-	configStatus := web.ConfigStatusResponse{
-		Onboarding:      onboardingMode,
-		BlockingEnabled: !onboardingMode,
-	}
-	if onboardingMode {
-		configStatus.MissingFields = missingFields
-		configStatus.Message = fmt.Sprintf(
-			"Bouncer onboarding mode: update %s in %s, then restart the plugin. If your hosts are behind a proxy like Cloudflare, make sure to configure trusted proxies in Zoraxy accordingly.",
-			strings.Join(missingFields, ", "),
-			info.CONFIGURATION_FILE,
-		)
+	configStatus := web.NewConfigStatus(pluginConfig, runtimeCfg.RuntimeConst.ZoraxyVersion)
+	if configStatus.Onboarding {
 		logger.Warn(configStatus.Message)
 	}
 
-	if !utils.CheckZoraxyVersion(runtimeCfg.RuntimeConst.ZoraxyVersion) {
-		logger.Errorf("Zoraxy version %q is unsupported or unrecognized; plugin requires 3.3.5 or higher. Requests without a valid client_ip will be blocked as a precaution against GHSA-qqvm-p53g-mgxx", runtimeCfg.RuntimeConst.ZoraxyVersion)
-		// TODO: also display a warning in the web UI like the onboarding message does for missing fields
+	if !configStatus.ZoraxyVersionCompatible {
+		logger.Errorf("Zoraxy version %q is unsupported or unrecognized; plugin requires 3.3.5 or higher. Requests without a valid client_ip will be blocked as a precaution against GHSA-qqvm-p53g-mgxx", configStatus.ZoraxyVersion)
 	}
 
 	// initialize the path router
@@ -151,7 +138,7 @@ func main() {
 	metrics.Map.MustRegisterAll()
 	prometheus.MustRegister(csbouncer.TotalLAPICalls, csbouncer.TotalLAPIError)
 
-	if !onboardingMode {
+	if !configStatus.Onboarding {
 		startBouncer(g, ctx, pluginConfig, logger, decisionCache, metricsHandler)
 	}
 

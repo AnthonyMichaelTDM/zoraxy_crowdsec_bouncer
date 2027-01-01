@@ -26,6 +26,7 @@
 		<p>
 			GitHub Repository: <a href="https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer">https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer</a>
 		</p>
+		<p><small>Behind a proxy? Configure Zoraxy's trusted proxies and verify a ban. <a href="https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer#client-ip-and-trusted-proxies">Setup guide</a></small></p>
 	</div>
     <div class="ui divider"></div>
 
@@ -189,23 +190,35 @@
 				method: 'GET',
 				dataType: 'json',
 				success: function(data) {
-					if (!data.onboarding) {
-						statusContainer.innerHTML = '';
-						return;
+					let html = '';
+
+					if (!data.zoraxyVersionCompatible) {
+						const version = escapeHtml(data.zoraxyVersion || 'unknown');
+						html += `
+							<div class="ui warning message">
+								<div class="header">Attention: Zoraxy version</div>
+								<p>Zoraxy version ${version} is unsupported or unrecognized. Update to 3.3.5 or later, or check the reported version.</p>
+								<p>Requests without a valid client IP will be blocked.</p>
+							</div>
+						`;
 					}
 
-					const missingFields = Array.isArray(data.missingFields) && data.missingFields.length > 0
-						? data.missingFields.map(escapeHtml).join(', ')
-						: 'none';
+					if (data.onboarding) {
+						const missingFields = Array.isArray(data.missingFields) && data.missingFields.length > 0
+							? data.missingFields.map(escapeHtml).join(', ')
+							: 'none';
 
-					statusContainer.innerHTML = `
-						<div class="ui warning message">
-							<div class="header">Onboarding Required</div>
-							<p>${escapeHtml(data.message || 'Configure the plugin to enable blocking.')}</p>
-							<p><strong>Missing fields:</strong> ${missingFields}</p>
-							<p>Blocking is currently disabled until configuration is completed and the plugin is restarted.</p>
-						</div>
-					`;
+						html += `
+							<div class="ui warning message">
+								<div class="header">Onboarding Required</div>
+								<p>${escapeHtml(data.message || 'Configure the plugin to enable CrowdSec decision blocking.')}</p>
+								<p><strong>Missing fields:</strong> ${missingFields}</p>
+								<p>CrowdSec decisions are not loaded until configuration is completed and the plugin is restarted. Requests without a valid client IP are still blocked.</p>
+							</div>
+						`;
+					}
+
+					statusContainer.innerHTML = html;
 				},
 				error: function(xhr) {
 					statusContainer.innerHTML = `

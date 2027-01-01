@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/info"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/utils"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/zoraxy_plugin"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/sirupsen/logrus"
@@ -41,10 +44,32 @@ type HeadersResponse struct {
 }
 
 type ConfigStatusResponse struct {
-	Onboarding      bool     `json:"onboarding"`
-	BlockingEnabled bool     `json:"blockingEnabled"`
-	Message         string   `json:"message,omitempty"`
-	MissingFields   []string `json:"missingFields,omitempty"`
+	Onboarding              bool     `json:"onboarding"`
+	BlockingEnabled         bool     `json:"blockingEnabled"`
+	Message                 string   `json:"message,omitempty"`
+	MissingFields           []string `json:"missingFields,omitempty"`
+	ZoraxyVersion           string   `json:"zoraxyVersion"`
+	ZoraxyVersionCompatible bool     `json:"zoraxyVersionCompatible"`
+}
+
+func NewConfigStatus(pluginConfig *config.PluginConfig, zoraxyVersion string) ConfigStatusResponse {
+	missingFields := pluginConfig.MissingRequiredFields()
+	onboardingMode := len(missingFields) > 0
+	status := ConfigStatusResponse{
+		Onboarding:              onboardingMode,
+		BlockingEnabled:         !onboardingMode,
+		ZoraxyVersion:           zoraxyVersion,
+		ZoraxyVersionCompatible: utils.CheckZoraxyVersion(zoraxyVersion),
+	}
+	if onboardingMode {
+		status.MissingFields = missingFields
+		status.Message = fmt.Sprintf(
+			"Bouncer onboarding mode: update %s in %s, then restart the plugin.",
+			strings.Join(missingFields, ", "),
+			info.CONFIGURATION_FILE,
+		)
+	}
+	return status
 }
 
 var runtimeConfigStatus = ConfigStatusResponse{
