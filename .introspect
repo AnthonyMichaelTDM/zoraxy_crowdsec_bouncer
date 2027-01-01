@@ -15,5 +15,6 @@
  "dynamic_capture_ingress": "/d_capture",
  "ui_path": "/",
  "subscription_path": "",
- "subscriptions_events": null
+ "subscriptions_events": null,
+ "permitted_api_endpoints": null
 }
