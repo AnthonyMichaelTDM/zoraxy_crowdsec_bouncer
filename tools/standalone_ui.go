@@ -19,10 +19,9 @@ const (
 
 func main() {
 	config := &config.PluginConfig{
-		APIKey:                    "your_api_key_here",
-		AgentUrl:                  "http://localhost:8080",
-		LogLevelString:            "info",
-		IsProxiedBehindCloudflare: false,
+		APIKey:         "your_api_key_here",
+		AgentUrl:       "http://localhost:8080",
+		LogLevelString: "info",
 	}
 	if err := config.PostProcess(); err != nil {
 		logrus.Fatalf("Failed to process config: %v", err)

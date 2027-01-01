@@ -126,7 +126,7 @@ func main() {
 	if onboardingMode {
 		configStatus.MissingFields = missingFields
 		configStatus.Message = fmt.Sprintf(
-			"Bouncer onboarding mode: update %s in %s, then restart the plugin.",
+			"Bouncer onboarding mode: update %s in %s, then restart the plugin. If your hosts are behind a proxy like Cloudflare, make sure to configure trusted proxies in Zoraxy accordingly.",
 			strings.Join(missingFields, ", "),
 			info.CONFIGURATION_FILE,
 		)
@@ -135,6 +135,7 @@ func main() {
 
 	if !utils.CheckZoraxyVersion(runtimeCfg.RuntimeConst.ZoraxyVersion) {
 		logger.Errorf("Zoraxy version is not compatible, requires 3.3.5 or higher. Until then, all incoming requests will be blocked as a precaution against GHSA-qqvm-p53g-mgxx")
+		// TODO: also display a warning in the web UI like the onboarding message does for missing fields
 	}
 
 	// initialize the path router
@@ -163,7 +164,7 @@ func main() {
 		We will also print the request information to the console for debugging purposes.
 	*/
 	pathRouter.RegisterDynamicSniffHandler("/d_sniff", http.DefaultServeMux, func(dsfr *plugin.DynamicSniffForwardRequest) plugin.SniffResult {
-		return dynamiccapture.SniffHandler(logger, metricsHandler, pluginConfig, runtimeCfg, dsfr, decisionCache)
+		return dynamiccapture.SniffHandler(logger, metricsHandler, dsfr, decisionCache)
 	})
 	pathRouter.RegisterDynamicCaptureHandle(info.DYNAMIC_CAPTURE_INGRESS, http.DefaultServeMux, func(w http.ResponseWriter, r *http.Request) {
 		dynamiccapture.CaptureHandler(logger, w, r)

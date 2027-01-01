@@ -1,12 +1,5 @@
 # Changelog
 
-## Unreleased
-
-* fix(security): use the client IP resolved by Zoraxy instead of trusting request headers, which let banned clients bypass the bouncer (#56)
-  * **Requires Zoraxy 3.3.5 or later.** Hosts behind Cloudflare or another proxy need `TrustProxyHeadersOnly` in their Zoraxy access rule **before** updating, see the README
-  * `is_proxied_behind_cloudflare` no longer selects the header to trust, it only enables a warning
-  * requests without a valid client IP are blocked instead of skipped
-
 ## v1.2.4
 
 * chore(deps): bump github.com/sirupsen/logrus from 1.9.4 to 1.10.2 by @dependabot[bot] in https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/pull/46

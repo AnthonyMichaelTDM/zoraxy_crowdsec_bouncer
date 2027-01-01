@@ -24,17 +24,13 @@ agent_url: http://127.0.0.1:8080
 stream_update_frequency: 10s
 # Log level for the bouncer, options: trace, debug, info, warning, error
 log_level: warning
-# Set to true if zoraxy is proxied behind Cloudflare. This only enables a warning when Zoraxy
-# does not resolve the visitor IP: that is configured in Zoraxy, see the README
-is_proxied_behind_cloudflare: true
 `
 
 type PluginConfig struct {
-	APIKey                    string `yaml:"api_key"`
-	AgentUrl                  string `yaml:"agent_url"`
-	StreamUpdateFrequency     string `yaml:"stream_update_frequency"`
-	LogLevelString            string `yaml:"log_level"`
-	IsProxiedBehindCloudflare bool   `yaml:"is_proxied_behind_cloudflare"`
+	APIKey                string `yaml:"api_key"`
+	AgentUrl              string `yaml:"agent_url"`
+	StreamUpdateFrequency string `yaml:"stream_update_frequency"`
+	LogLevelString        string `yaml:"log_level"`
 
 	LogLevel logrus.Level `yaml:"-"`
 }
