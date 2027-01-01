@@ -1,7 +1,6 @@
 package dynamiccapture
 
 import (
-	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/decisions"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/utils"
@@ -13,16 +12,18 @@ import (
 // It is called for each request
 //
 // TODO: if/when we support captchas, we should maybe add a header to the request, or something
-func SniffHandler(logger *logrus.Logger, metricsHandler *metrics.MetricsHandler, config *config.PluginConfig, dsfr *plugin.DynamicSniffForwardRequest, decisions *decisions.Cache) plugin.SniffResult {
+func SniffHandler(logger *logrus.Logger, metricsHandler *metrics.MetricsHandler, dsfr *plugin.DynamicSniffForwardRequest, decisions *decisions.Cache) plugin.SniffResult {
 	defer metricsHandler.MarkRequestProcessed(dsfr.Hostname)
 
 	// Look up the request IP in the local decision cache.
-	ip, err := utils.GetRealIP(logger, dsfr, config.IsProxiedBehindCloudflare)
+	ip, err := utils.GetClientIP(dsfr)
 	if err != nil {
-		logger.Warnf("GetRealIP Got an error: %v for request: %s", err, dsfr.GetRequest().RequestURI)
-		return plugin.SniffResultSkip // Skip the request if there is an error
+		// Zoraxy always knows who it is talking to, so this should never happen.
+		logger.Errorf("Blocking request for %s: %v", dsfr.Hostname, err)
+		return plugin.SniffResultAccept // Block the request if there is an error
 	}
 
+	// Look up the request IP in the local decision cache.
 	decision := decisions.GetBan(ip)
 	if decision == nil {
 		logger.Debugf("No decision found for IP: %s", ip)

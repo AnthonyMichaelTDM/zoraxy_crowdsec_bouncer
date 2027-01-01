@@ -76,7 +76,6 @@ test-env-config-onboarding: test-env-dirs
 		'agent_url: http://crowdsec:8080' \
 		'stream_update_frequency: 10s' \
 		'log_level: warning' \
-		'is_proxied_behind_cloudflare: true' \
 		> "$(PLUGIN_CONFIG)"
 	@echo "Wrote onboarding config to $(PLUGIN_CONFIG)"
 
@@ -112,7 +111,6 @@ test-env-config-ready: test-env-dirs test-env-api-key
 		'agent_url: http://crowdsec:8080' \
 		'stream_update_frequency: 10s' \
 		'log_level: warning' \
-		'is_proxied_behind_cloudflare: true' \
 		> "$(PLUGIN_CONFIG)"
 	@echo "Wrote ready config to $(PLUGIN_CONFIG)"
 
@@ -124,7 +122,7 @@ test-env-restart-zoraxy:
 test-env-jq-installed:
 	@command -v jq >/dev/null 2>&1 || { echo "jq is required (please install jq)"; exit 1; }
 
-test-env-zoraxy-proxy-rule: test-env-dirs jq-installed
+test-env-zoraxy-proxy-rule: test-env-dirs test-env-jq-installed
 	@printf '{"ProxyType": 1,"RootOrMatchingDomain": "localhost","ActiveOrigins": [{"OriginIpOrDomain": "crowdsec-bouncer-test-webserver:5678","RequireTLS": false,"SkipCertValidations": false,"SkipWebSocketOriginCheck": true,"Weight": 1,"MaxConn": 0,"RespTimeout": 0}],"TlsOptions": {"DisableSNI": false,"DisableLegacyCertificateMatching": false,"EnableAutoHTTPS": false,"PreferredCertificate": {}},"Tags": ["protected"]}' | jq . > build/config/conf/proxy/localhost.config
 	@rm -f build/config/conf/proxy/crowdsec-bouncer-test-webserver.config
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/decisions"
@@ -117,20 +116,13 @@ func main() {
 	logger := logrus.StandardLogger()
 	logger.Level = pluginConfig.LogLevel
 
-	missingFields := pluginConfig.MissingRequiredFields()
-	onboardingMode := len(missingFields) > 0
-	configStatus := web.ConfigStatusResponse{
-		Onboarding:      onboardingMode,
-		BlockingEnabled: !onboardingMode,
-	}
-	if onboardingMode {
-		configStatus.MissingFields = missingFields
-		configStatus.Message = fmt.Sprintf(
-			"Bouncer onboarding mode: update %s in %s, then restart the plugin.",
-			strings.Join(missingFields, ", "),
-			info.CONFIGURATION_FILE,
-		)
+	configStatus := web.NewConfigStatus(pluginConfig, runtimeCfg.RuntimeConst.ZoraxyVersion)
+	if configStatus.Onboarding {
 		logger.Warn(configStatus.Message)
+	}
+
+	if !configStatus.ZoraxyVersionCompatible {
+		logger.Errorf("Zoraxy version %q is unsupported or unrecognized; plugin requires 3.3.5 or higher. Requests without a valid client_ip will be blocked as a precaution against GHSA-qqvm-p53g-mgxx", configStatus.ZoraxyVersion)
 	}
 
 	// initialize the path router
@@ -146,7 +138,7 @@ func main() {
 	metrics.Map.MustRegisterAll()
 	prometheus.MustRegister(csbouncer.TotalLAPICalls, csbouncer.TotalLAPIError)
 
-	if !onboardingMode {
+	if !configStatus.Onboarding {
 		startBouncer(g, ctx, pluginConfig, logger, decisionCache, metricsHandler)
 	}
 
@@ -159,7 +151,7 @@ func main() {
 		We will also print the request information to the console for debugging purposes.
 	*/
 	pathRouter.RegisterDynamicSniffHandler("/d_sniff", http.DefaultServeMux, func(dsfr *plugin.DynamicSniffForwardRequest) plugin.SniffResult {
-		return dynamiccapture.SniffHandler(logger, metricsHandler, pluginConfig, dsfr, decisionCache)
+		return dynamiccapture.SniffHandler(logger, metricsHandler, dsfr, decisionCache)
 	})
 	pathRouter.RegisterDynamicCaptureHandle(info.DYNAMIC_CAPTURE_INGRESS, http.DefaultServeMux, func(w http.ResponseWriter, r *http.Request) {
 		dynamiccapture.CaptureHandler(logger, w, r)

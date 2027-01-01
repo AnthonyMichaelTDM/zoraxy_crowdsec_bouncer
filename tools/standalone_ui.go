@@ -19,10 +19,9 @@ const (
 
 func main() {
 	config := &config.PluginConfig{
-		APIKey:                    "your_api_key_here",
-		AgentUrl:                  "http://localhost:8080",
-		LogLevelString:            "info",
-		IsProxiedBehindCloudflare: false,
+		APIKey:         "your_api_key_here",
+		AgentUrl:       "http://localhost:8080",
+		LogLevelString: "info",
 	}
 	if err := config.PostProcess(); err != nil {
 		logrus.Fatalf("Failed to process config: %v", err)
@@ -37,8 +36,10 @@ func main() {
 
 	// Initialize the web UI
 	web.InitWebServer(logger, g, ctx, PORT, web.ConfigStatusResponse{
-		Onboarding:      false,
-		BlockingEnabled: true,
+		Onboarding:              false,
+		BlockingEnabled:         true,
+		ZoraxyVersion:           "3.3.5",
+		ZoraxyVersionCompatible: true,
 	})
 
 	// Handle signals

@@ -7,6 +7,10 @@ a {
     color: #4dabf7 !important;
 }
 
+body.darkTheme .ui.warning.message .header {
+    color: #f2c037;
+}
+
 pre {
     background-color: var(--theme_bg);
     border: 1px solid rgba(255, 255, 255, 0.1);

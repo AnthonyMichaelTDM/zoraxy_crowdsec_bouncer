@@ -16,6 +16,9 @@ The bouncer uses CrowdSec's decision stream mode. It keeps active IP and CIDR ba
 
 ## Installation
 
+> [!attention]
+> This plugin requires Zoraxy version 3.3.5 or higher due to the introduction of the `clientIp` feature.
+
 > [!warning]
 > These instructions are assuming you have a similar setup to me, that is, are running zoraxy more-or-less bare metal (I'm using an LXC, but the idea is the same).
 >
@@ -34,7 +37,7 @@ The bouncer uses CrowdSec's decision stream mode. It keeps active IP and CIDR ba
 
 Install the plugin from the Zoraxy plugin store, then open it from the Plugins section in the Zoraxy UI.
 
-On first start, the plugin creates a `config.yaml` file if one does not already exist. If `api_key` is still unset, the plugin starts in onboarding mode so the UI remains available while blocking stays disabled.
+On first start, the plugin creates a `config.yaml` file if one does not already exist. If `api_key` is still unset, the plugin starts in onboarding mode so the UI remains available while CrowdSec decisions are not loaded. Requests without a valid client IP are still blocked.
 
 ![Onboarding state in the Zoraxy Crowdsec Bouncer plugin UI](assets/WebUI-Onboarding.png)
 
@@ -116,7 +119,6 @@ api_key: YOUR_API_KEY
 agent_url: http://127.0.0.1:8080 # for example
 stream_update_frequency: 10s # How often to retrieve decision deltas from CrowdSec
 log_level: warning # Log level for the bouncer, options: trace, debug, info, warning, error
-is_proxied_behind_cloudflare: true # Set to true if your zoraxy instance is proxied behind Cloudflare
 ```
 
 You can get the API key by running the following command:
@@ -125,17 +127,27 @@ You can get the API key by running the following command:
 sudo cscli bouncers add zoraxy-crowdsec-bouncer
 ```
 
+### Client IP and trusted proxies
+
+The bouncer checks the client IP resolved by Zoraxy (`client_ip`), so if some of your hosts are behind Cloudflare or another proxy, then you must take the following steps to ensure zoraxy correctly resolves the client IP (instead of the proxy's IP):
+
+1. Add the addresses of the proxy to the trusted proxies in Zoraxy.
+2. Enable "Trusted Proxy Gating" (`TrustProxyHeadersOnly`) in the access rule used by those hosts. Use a separate access rule for hosts that are reached directly.
+
+Without this, Zoraxy reports the address of the proxy as the client IP, and banned visitors behind it are **not** blocked.
+Verify that a ban blocks a test client connecting through the proxy.
+
 ## Web UI
 
 The web UI is available from the Zoraxy web interface in the "Plugins" section.
 
-In it, you can view some basic information about the bouncer, such as the number of requests processed and dropped by the bouncer for each hostname.
+In it, you can view some basic information about the bouncer, such as the number of requests processed and dropped by the bouncer for each hostname. The UI also warns if the reported Zoraxy version is unsupported or unrecognized and includes a reminder about trusted proxy configuration.
 
 ### Onboarding Mode
 
 If `api_key` is not set yet, the plugin starts in onboarding mode. In this state,
-the UI remains available, but blocking stays disabled until the configuration is
-completed and the plugin is restarted.
+the UI remains available, but CrowdSec decisions are not loaded until the configuration is
+completed and the plugin is restarted. Requests without a valid client IP are still blocked regardless of onboarding mode.
 
 ![Onboarding warning shown in the Crowdsec Bouncer plugin UI](assets/WebUI-Onboarding.png)
 

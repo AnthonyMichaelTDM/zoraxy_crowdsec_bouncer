@@ -16,7 +16,7 @@ services:
       - ./build/crowdsec/data/:/var/lib/crowdsec/data/
 
   zoraxy:
-    image: zoraxydocker/zoraxy:v3.2.9
+    image: zoraxydocker/zoraxy:v3.3.5
     container_name: crowdsec-bouncer-zoraxy
     restart: unless-stopped
     depends_on:
