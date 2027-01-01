@@ -16,4 +16,4 @@ This module serves as a template for building your own plugins for the Zoraxy Re
 
 ## Directory Structure
  zoraxy_plugin: Handle -introspect and -configuration process required for plugin loading and startup
- embed_webserver: Handle embeded web server routing and injecting csrf token to your plugin served UI pages
+ embed_webserver: Handle embedded web server routing and injecting csrf token to your plugin served UI pages
