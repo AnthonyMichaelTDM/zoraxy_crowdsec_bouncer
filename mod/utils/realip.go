@@ -16,7 +16,7 @@ func GetClientIP(dsfr *zoraxy_plugin.DynamicSniffForwardRequest) (string, error)
 		return parseIP(dsfr.ClientIP)
 	} else {
 		// If ClientIp is not set, plugin is running on a too-old version of Zoraxy: fail-closed
-		return "", fmt.Errorf("Zoraxy did not send client_ip (plugin requires Zoraxy >= 3.3.5)")
+		return "", fmt.Errorf("zoraxy did not send client_ip (plugin requires Zoraxy >= 3.3.5)")
 	}
 }
 
