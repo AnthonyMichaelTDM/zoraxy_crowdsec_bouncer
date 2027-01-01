@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.2.5
+
+* rename makefile so that zoraxy doesn't try to use it for hot-rebuilding by @AnthonyMichaelTDM in https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/pull/60
+* ci: publish plain vX.Y.Z tags as the latest release by @m4nifest0-tech in https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/pull/64
+* Fix memory leak: decisions superseded by CAPI/lists re-pull are never removed (#61) by @Miisamm in https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/pull/62
+* feat: update the zoraxy_plugin module to zoraxy 3.3.5's by @AnthonyMichaelTDM in https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/pull/66
+* fix(security): use the client IP resolved by Zoraxy instead of forgable request headers by @AnthonyMichaelTDM and @giuseppe99barchetta in https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/pull/67
+
+### Security Notice
+
+v1.2.5 includes a fix for [GHSA-qqvm-p53g-mgxx](https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/security/advisories/GHSA-qqvm-p53g-mgxx), as such, you should upgrade immediately.
+
+Some important changes to be aware of:
+* The minimum Zoraxy version required is now 3.3.5
+* Hosts behind Cloudflare or another proxy need `TrustProxyHeadersOnly` in their Zoraxy access rule **before** updating, see the README
+* `is_proxied_behind_cloudflare` was removed, since Zoraxy now handles client IP resolution
+* requests without a valid client IP are blocked
+
 ## v1.2.4
 
 * chore(deps): bump github.com/sirupsen/logrus from 1.9.4 to 1.10.2 by @dependabot[bot] in https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer/pull/46
