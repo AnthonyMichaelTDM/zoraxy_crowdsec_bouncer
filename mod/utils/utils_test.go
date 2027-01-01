@@ -16,8 +16,18 @@ func TestCheckZoraxyVersion(t *testing.T) {
 			want:    true,
 		},
 		{
+			name:    "Version with v prefix",
+			version: "v3.3.5",
+			want:    true,
+		},
+		{
 			name:    "Older version",
 			version: "3.3.4",
+			want:    false,
+		},
+		{
+			name:    "Required version release candidate",
+			version: "3.3.5-rc1",
 			want:    false,
 		},
 		{
@@ -34,6 +44,31 @@ func TestCheckZoraxyVersion(t *testing.T) {
 			name:    "Newer release",
 			version: "3.3.6",
 			want:    true,
+		},
+		{
+			name:    "Double digit patch",
+			version: "3.3.10",
+			want:    true,
+		},
+		{
+			name:    "Double digit minor",
+			version: "3.10.0",
+			want:    true,
+		},
+		{
+			name:    "Build metadata",
+			version: "3.3.5+build.1",
+			want:    true,
+		},
+		{
+			name:    "Malformed version",
+			version: "3.3.5-not valid",
+			want:    false,
+		},
+		{
+			name:    "Unknown version",
+			version: "",
+			want:    false,
 		},
 	}
 

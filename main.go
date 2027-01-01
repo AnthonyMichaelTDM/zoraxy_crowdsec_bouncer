@@ -134,7 +134,7 @@ func main() {
 	}
 
 	if !utils.CheckZoraxyVersion(runtimeCfg.RuntimeConst.ZoraxyVersion) {
-		logger.Errorf("Zoraxy version is not compatible, requires 3.3.5 or higher. Until then, all incoming requests will be blocked as a precaution against GHSA-qqvm-p53g-mgxx")
+		logger.Errorf("Zoraxy version %q is unsupported or unrecognized; plugin requires 3.3.5 or higher. Requests without a valid client_ip will be blocked as a precaution against GHSA-qqvm-p53g-mgxx", runtimeCfg.RuntimeConst.ZoraxyVersion)
 		// TODO: also display a warning in the web UI like the onboarding message does for missing fields
 	}
 
